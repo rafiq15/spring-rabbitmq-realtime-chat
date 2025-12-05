@@ -1,0 +1,1682 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Spring Chat (RabbitMQ) — Secure Chat</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { 
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    
+    .container {
+      display: flex;
+      width: 100%;
+      max-width: 1200px;
+      height: 90vh;
+      max-height: 700px;
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+      overflow: hidden;
+    }
+    
+    /* Login Modal */
+    .login-modal {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0,0,0,0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+    
+    .login-modal.hidden { display: none; }
+    
+    .login-box {
+      background: white;
+      padding: 40px;
+      border-radius: 12px;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+      text-align: center;
+      min-width: 350px;
+    }
+    
+    .login-box h2 {
+      margin-bottom: 10px;
+      color: #333;
+    }
+    
+    .login-box p {
+      color: #666;
+      margin-bottom: 30px;
+      font-size: 14px;
+    }
+    
+    .login-box input {
+      width: 100%;
+      padding: 12px 16px;
+      border: 2px solid #e0e0e0;
+      border-radius: 8px;
+      font-size: 16px;
+      margin-bottom: 15px;
+      transition: border-color 0.3s;
+    }
+    
+    .login-box input:focus {
+      outline: none;
+      border-color: #667eea;
+    }
+    
+    .login-box button {
+      width: 100%;
+      padding: 12px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+      margin-bottom: 15px;
+    }
+    
+    .login-box button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+    }
+    
+    .login-box button:active {
+      transform: translateY(0);
+    }
+    
+    .login-box .toggle-form {
+      margin-top: 20px;
+      font-size: 14px;
+      color: #666;
+    }
+    
+    .login-box .toggle-form a {
+      color: #667eea;
+      text-decoration: none;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    
+    .login-box .toggle-form a:hover {
+      text-decoration: underline;
+    }
+    
+    .error-message {
+      background: #ffebee;
+      color: #c62828;
+      padding: 10px;
+      border-radius: 6px;
+      font-size: 14px;
+      margin-bottom: 15px;
+      display: none;
+    }
+    
+    .success-message {
+      background: #e8f5e9;
+      color: #2e7d32;
+      padding: 10px;
+      border-radius: 6px;
+      font-size: 14px;
+      margin-bottom: 15px;
+      display: none;
+    }
+    
+    /* Sidebar */
+    .sidebar {
+      width: 300px;
+      background: #f8f9fa;
+      border-right: 1px solid #e0e0e0;
+      display: flex;
+      flex-direction: column;
+    }
+    
+    .sidebar-header {
+      padding: 20px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+    }
+    
+    .sidebar-header h3 {
+      font-size: 18px;
+      margin-bottom: 8px;
+    }
+    
+    .user-info {
+      display: flex;
+      align-items: center;
+      font-size: 14px;
+      opacity: 0.9;
+    }
+    
+    .status-indicator {
+      width: 8px;
+      height: 8px;
+      background: #4caf50;
+      border-radius: 50%;
+      margin-right: 8px;
+      display: inline-block;
+    }
+    
+    .status-indicator.offline {
+      background: #ff5252;
+    }
+    
+    .search-box {
+      padding: 15px;
+      border-bottom: 1px solid #e0e0e0;
+    }
+    
+    .search-box input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    
+    .search-box input:focus {
+      outline: none;
+      border-color: #667eea;
+    }
+    
+    .user-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+    }
+    
+    .user-item {
+      padding: 12px 15px;
+      margin-bottom: 5px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    
+    .user-item:hover {
+      background: #e8eaf6;
+    }
+    
+    .user-item.active {
+      background: #667eea;
+      color: white;
+    }
+    
+    .user-item.active .user-status {
+      color: rgba(255,255,255,0.8);
+    }
+    
+    .user-name {
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+    }
+    
+    .user-avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 600;
+      margin-right: 12px;
+      font-size: 14px;
+    }
+    
+    .user-item.active .user-avatar {
+      background: white;
+      color: #667eea;
+    }
+    
+    .user-status {
+      font-size: 12px;
+      color: #4caf50;
+    }
+    
+    .user-status.offline {
+      color: #999;
+    }
+    
+    .no-users {
+      text-align: center;
+      padding: 30px;
+      color: #999;
+      font-size: 14px;
+    }
+    
+    /* Chat Area */
+    .chat-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+    
+    .chat-header {
+      padding: 20px 30px;
+      background: white;
+      border-bottom: 1px solid #e0e0e0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    
+    .chat-header-left {
+      display: flex;
+      align-items: center;
+    }
+    
+    .chat-title {
+      font-size: 18px;
+      font-weight: 600;
+      color: #333;
+    }
+    
+    .chat-subtitle {
+      font-size: 13px;
+      color: #999;
+      margin-top: 2px;
+    }
+    
+    .chat-header-actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    
+    .call-btn {
+      padding: 8px 20px;
+      background: #4caf50;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+      transition: all 0.3s;
+      display: none;
+    }
+    
+    .call-btn:hover {
+      background: #45a049;
+      transform: translateY(-2px);
+      box-shadow: 0 4px 8px rgba(76, 175, 80, 0.3);
+    }
+    
+    .call-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    
+    .disconnect-btn {
+      padding: 8px 20px;
+      background: #ff5252;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 500;
+      transition: background 0.2s;
+    }
+    
+    .disconnect-btn:hover {
+      background: #ff1744;
+    }
+    
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 30px;
+      background: #fafafa;
+    }
+    
+    .message {
+      margin-bottom: 16px;
+      display: flex;
+      animation: fadeIn 0.3s;
+    }
+    
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    
+    .message.sent {
+      justify-content: flex-end;
+    }
+    
+    .message-bubble {
+      max-width: 60%;
+      padding: 12px 16px;
+      border-radius: 12px;
+      position: relative;
+    }
+    
+    .message.received .message-bubble {
+      background: white;
+      border-bottom-left-radius: 4px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+    }
+    
+    .message.sent .message-bubble {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      border-bottom-right-radius: 4px;
+    }
+    
+    .message-sender {
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 4px;
+      color: #667eea;
+    }
+    
+    .message.sent .message-sender {
+      color: rgba(255,255,255,0.9);
+    }
+    
+    .message-text {
+      font-size: 14px;
+      line-height: 1.4;
+      word-wrap: break-word;
+    }
+    
+    .message-time {
+      font-size: 11px;
+      margin-top: 4px;
+      opacity: 0.6;
+    }
+    
+    .welcome-message {
+      text-align: center;
+      padding: 60px 20px;
+      color: #999;
+    }
+    
+    .welcome-message h2 {
+      font-size: 24px;
+      margin-bottom: 10px;
+      color: #666;
+    }
+    
+    .welcome-message p {
+      font-size: 14px;
+    }
+    
+    .message-input {
+      padding: 20px 30px;
+      background: white;
+      border-top: 1px solid #e0e0e0;
+      display: flex;
+      gap: 12px;
+    }
+    
+    .message-input input {
+      flex: 1;
+      padding: 12px 16px;
+      border: 2px solid #e0e0e0;
+      border-radius: 24px;
+      font-size: 14px;
+      transition: border-color 0.3s;
+    }
+    
+    .message-input input:focus {
+      outline: none;
+      border-color: #667eea;
+    }
+    
+    .send-btn {
+      padding: 12px 28px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      border: none;
+      border-radius: 24px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 14px;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    
+    .send-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+    }
+    
+    .send-btn:active {
+      transform: translateY(0);
+    }
+    
+    .send-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none;
+    }
+    
+    /* Scrollbar Styles */
+    ::-webkit-scrollbar {
+      width: 8px;
+    }
+    
+    ::-webkit-scrollbar-track {
+      background: #f1f1f1;
+    }
+    
+    ::-webkit-scrollbar-thumb {
+      background: #ccc;
+      border-radius: 4px;
+    }
+    
+    ::-webkit-scrollbar-thumb:hover {
+      background: #999;
+    }
+    
+    /* Notification Styles */
+    .notification-container {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      z-index: 2000;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 400px;
+    }
+    
+    .notification {
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+      padding: 16px 20px;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      animation: slideIn 0.3s ease-out;
+      cursor: pointer;
+      transition: transform 0.2s;
+      border-left: 4px solid #667eea;
+    }
+    
+    .notification:hover {
+      transform: translateX(-5px);
+    }
+    
+    /* Call Modal */
+    .call-modal {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0,0,0,0.7);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 2000;
+    }
+    
+    .call-modal.active {
+      display: flex;
+    }
+    
+    .call-box {
+      background: white;
+      padding: 40px;
+      border-radius: 16px;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+      text-align: center;
+      min-width: 350px;
+      animation: fadeIn 0.3s ease;
+    }
+    
+    .call-box h3 {
+      margin-bottom: 20px;
+      color: #333;
+      font-size: 24px;
+    }
+    
+    .call-box p {
+      color: #666;
+      margin-bottom: 30px;
+      font-size: 16px;
+    }
+    
+    .call-status {
+      color: #667eea;
+      font-weight: 600;
+      margin-bottom: 20px;
+    }
+    
+    .call-actions {
+      display: flex;
+      gap: 15px;
+      justify-content: center;
+    }
+    
+    .call-actions button {
+      padding: 12px 24px;
+      border: none;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    
+    .accept-call-btn {
+      background: #4caf50;
+      color: white;
+    }
+    
+    .accept-call-btn:hover {
+      background: #45a049;
+      transform: scale(1.05);
+    }
+    
+    .reject-call-btn, .end-call-btn {
+      background: #f44336;
+      color: white;
+    }
+    
+    .reject-call-btn:hover, .end-call-btn:hover {
+      background: #da190b;
+      transform: scale(1.05);
+    }
+    
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: scale(0.9);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+    
+    @keyframes slideIn {
+      from {
+        transform: translateX(400px);
+        opacity: 0;
+      }
+      to {
+        transform: translateX(0);
+        opacity: 1;
+      }
+    }
+    
+    .notification.fade-out {
+      animation: fadeOut 0.3s ease-out forwards;
+    }
+    
+    @keyframes fadeOut {
+      to {
+        opacity: 0;
+        transform: translateX(400px);
+      }
+    }
+    
+    .notification-avatar {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 600;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+    
+    .notification-content {
+      flex: 1;
+      min-width: 0;
+    }
+    
+    .notification-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+    
+    .notification-sender {
+      font-weight: 600;
+      color: #333;
+      font-size: 14px;
+    }
+    
+    .notification-time {
+      font-size: 11px;
+      color: #999;
+    }
+    
+    .notification-message {
+      font-size: 14px;
+      color: #666;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    
+    .notification-close {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #f0f0f0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 12px;
+      color: #999;
+      flex-shrink: 0;
+      transition: background 0.2s;
+    }
+    
+    .notification-close:hover {
+      background: #e0e0e0;
+      color: #666;
+    }
+    
+    .user-item.has-notification {
+      position: relative;
+    }
+    
+    .user-item .notification-badge {
+      position: absolute;
+      right: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: #ff5252;
+      color: white;
+      border-radius: 12px;
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      min-width: 20px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <!-- Notification Container -->
+  <div id="notificationContainer" class="notification-container"></div>
+  <!-- Login/Register Modal -->
+  <div id="authModal" class="login-modal">
+    <div class="login-box">
+      <!-- Login Form -->
+      <div id="loginForm">
+        <h2>Welcome Back!</h2>
+        <p>Login to continue chatting</p>
+        <div id="loginError" class="error-message"></div>
+        <input id="loginUsername" type="text" placeholder="Username" />
+        <input id="loginPassword" type="password" placeholder="Password" />
+        <button id="loginBtn">Login</button>
+        <div class="toggle-form">
+          Don't have an account? <a id="showRegister">Register here</a>
+        </div>
+      </div>
+      
+      <!-- Register Form -->
+      <div id="registerForm" style="display: none;">
+        <h2>Create Account</h2>
+        <p>Register to start chatting</p>
+        <div id="registerError" class="error-message"></div>
+        <div id="registerSuccess" class="success-message"></div>
+        <input id="registerUsername" type="text" placeholder="Username" />
+        <input id="registerEmail" type="email" placeholder="Email" />
+        <input id="registerFullName" type="text" placeholder="Full Name (optional)" />
+        <input id="registerPassword" type="password" placeholder="Password (min 6 characters)" />
+        <button id="registerBtn">Register</button>
+        <div class="toggle-form">
+          Already have an account? <a id="showLogin">Login here</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Container -->
+  <div class="container">
+    <!-- Sidebar -->
+    <div class="sidebar">
+      <div class="sidebar-header">
+        <h3>Spring Chat</h3>
+        <div class="user-info">
+          <span class="status-indicator" id="statusIndicator"></span>
+          <span id="currentUsername">Not connected</span>
+        </div>
+      </div>
+      
+      <div class="search-box">
+        <input id="searchInput" type="text" placeholder="Search users..." />
+      </div>
+      
+      <div class="user-list" id="userList">
+        <div class="no-users">No users online</div>
+      </div>
+    </div>
+
+    <!-- Chat Area -->
+    <div class="chat-area">
+      <div class="chat-header">
+        <div class="chat-header-left">
+          <div>
+            <div class="chat-title" id="chatTitle">Select a user to start chatting</div>
+            <div class="chat-subtitle" id="chatSubtitle"></div>
+          </div>
+        </div>
+        <div class="chat-header-actions">
+          <button id="callBtn" class="call-btn">📞 Voice Call</button>
+          <button id="disconnectBtn" class="disconnect-btn">Disconnect</button>
+        </div>
+      </div>
+      
+      <div class="messages" id="messages">
+        <div class="welcome-message">
+          <h2>👋 Welcome!</h2>
+          <p>Select a user from the sidebar to start a conversation</p>
+        </div>
+      </div>
+      
+      <div class="message-input">
+        <input id="messageInput" type="text" placeholder="Type a message..." disabled />
+        <button id="sendBtn" class="send-btn" disabled>Send</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Call Modal -->
+  <div id="callModal" class="call-modal">
+    <div class="call-box">
+      <h3 id="callModalTitle">Voice Call</h3>
+      <p id="callModalMessage"></p>
+      <div class="call-status" id="callStatus"></div>
+      <div class="call-actions" id="callActions">
+        <button id="acceptCallBtn" class="accept-call-btn" style="display:none;">Accept</button>
+        <button id="rejectCallBtn" class="reject-call-btn" style="display:none;">Reject</button>
+        <button id="endCallBtn" class="end-call-btn" style="display:none;">End Call</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/sockjs-client/dist/sockjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/stompjs/lib/stomp.min.js"></script>
+  <script>
+    // DOM Elements
+    const authModal = document.getElementById('authModal');
+    const loginForm = document.getElementById('loginForm');
+    const registerForm = document.getElementById('registerForm');
+    const showRegister = document.getElementById('showRegister');
+    const showLogin = document.getElementById('showLogin');
+    
+    const loginUsername = document.getElementById('loginUsername');
+    const loginPassword = document.getElementById('loginPassword');
+    const loginBtn = document.getElementById('loginBtn');
+    const loginError = document.getElementById('loginError');
+    
+    const registerUsername = document.getElementById('registerUsername');
+    const registerEmail = document.getElementById('registerEmail');
+    const registerFullName = document.getElementById('registerFullName');
+    const registerPassword = document.getElementById('registerPassword');
+    const registerBtn = document.getElementById('registerBtn');
+    const registerError = document.getElementById('registerError');
+    const registerSuccess = document.getElementById('registerSuccess');
+    
+    const disconnectBtn = document.getElementById('disconnectBtn');
+    const currentUsernameEl = document.getElementById('currentUsername');
+    const statusIndicator = document.getElementById('statusIndicator');
+    const userList = document.getElementById('userList');
+    const searchInput = document.getElementById('searchInput');
+    const messages = document.getElementById('messages');
+    const messageInput = document.getElementById('messageInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const chatTitle = document.getElementById('chatTitle');
+    const chatSubtitle = document.getElementById('chatSubtitle');
+    const notificationContainer = document.getElementById('notificationContainer');
+
+    // State
+    let stompClient = null;
+    let connected = false;
+    let currentUser = '';
+    let authToken = '';
+    let selectedUser = '';
+    let allUsers = [];
+    let unreadMessages = {}; // Track unread messages per user
+    let messageHistory = {}; // Store message history per user
+
+    // Initialize
+    function init() {
+      // Form toggle
+      showRegister.addEventListener('click', () => {
+        loginForm.style.display = 'none';
+        registerForm.style.display = 'block';
+        clearMessages();
+      });
+      
+      showLogin.addEventListener('click', () => {
+        registerForm.style.display = 'none';
+        loginForm.style.display = 'block';
+        clearMessages();
+      });
+      
+      // Auth buttons
+      loginBtn.addEventListener('click', login);
+      registerBtn.addEventListener('click', register);
+      
+      // Enter key handlers
+      loginPassword.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') login();
+      });
+      
+      registerPassword.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') register();
+      });
+      
+      // Chat handlers
+      disconnectBtn.addEventListener('click', disconnect);
+      sendBtn.addEventListener('click', sendMessage);
+      messageInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !sendBtn.disabled) sendMessage();
+      });
+      searchInput.addEventListener('input', filterUsers);
+      
+      // Check for saved token
+      const savedToken = localStorage.getItem('authToken');
+      const savedUsername = localStorage.getItem('username');
+      if (savedToken && savedUsername) {
+        authToken = savedToken;
+        currentUser = savedUsername;
+        connectWebSocket();
+      }
+      
+      // Request notification permission
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission();
+      }
+    }
+    
+    function clearMessages() {
+      loginError.style.display = 'none';
+      registerError.style.display = 'none';
+      registerSuccess.style.display = 'none';
+    }
+    
+    function showError(element, message) {
+      element.textContent = message;
+      element.style.display = 'block';
+    }
+    
+    function showSuccess(element, message) {
+      element.textContent = message;
+      element.style.display = 'block';
+    }
+
+    // Register
+    async function register() {
+      clearMessages();
+      
+      const username = registerUsername.value.trim();
+      const email = registerEmail.value.trim();
+      const fullName = registerFullName.value.trim();
+      const password = registerPassword.value;
+      
+      if (!username || !email || !password) {
+        showError(registerError, 'Please fill in all required fields');
+        return;
+      }
+      
+      if (password.length < 6) {
+        showError(registerError, 'Password must be at least 6 characters');
+        return;
+      }
+      
+      try {
+        const response = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, email, password, fullName })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok) {
+          showSuccess(registerSuccess, 'Registration successful! You can now login.');
+          setTimeout(() => {
+            registerForm.style.display = 'none';
+            loginForm.style.display = 'block';
+            loginUsername.value = username;
+            clearMessages();
+          }, 1500);
+        } else {
+          showError(registerError, data.error || 'Registration failed');
+        }
+      } catch (error) {
+        showError(registerError, 'Connection error. Please try again.');
+      }
+    }
+    
+    // Login
+    async function login() {
+      clearMessages();
+      
+      const username = loginUsername.value.trim();
+      const password = loginPassword.value;
+      
+      if (!username || !password) {
+        showError(loginError, 'Please enter username and password');
+        return;
+      }
+      
+      try {
+        const response = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok) {
+          authToken = data.token;
+          currentUser = data.username;
+          
+          // Save to localStorage
+          localStorage.setItem('authToken', authToken);
+          localStorage.setItem('username', currentUser);
+          
+          // Connect to WebSocket
+          connectWebSocket();
+        } else {
+          showError(loginError, data.error || 'Invalid credentials');
+        }
+      } catch (error) {
+        showError(loginError, 'Connection error. Please try again.');
+      }
+    }
+    
+    // Connect WebSocket
+    function connectWebSocket() {
+      const socket = new SockJS('/ws?username=' + encodeURIComponent(currentUser));
+      stompClient = Stomp.over(socket);
+      stompClient.debug = () => {};
+      
+      stompClient.connect({}, frame => {
+        connected = true;
+        authModal.classList.add('hidden');
+        currentUsernameEl.textContent = currentUser;
+        statusIndicator.classList.remove('offline');
+        
+        // Subscribe to personal messages
+        stompClient.subscribe('/user/queue/messages', msg => {
+          const message = JSON.parse(msg.body);
+          // Check if this is our own message (sent from another session)
+          const isSent = message.from === currentUser;
+          displayMessage(message, isSent);
+        });
+        
+        // Subscribe to user list updates
+        stompClient.subscribe('/topic/users', msg => {
+          const data = JSON.parse(msg.body);
+          updateOnlineStatus(data.users);
+        });
+        
+        // Subscribe to call signals
+        stompClient.subscribe('/user/queue/call', msg => {
+          const signal = JSON.parse(msg.body);
+          handleCallSignal(signal);
+        });
+        
+        // Fetch all users
+        fetchAllUsers();
+      }, err => {
+        console.error('Connection error:', err);
+        showError(loginError, 'Failed to connect. Please try again.');
+        localStorage.removeItem('authToken');
+        localStorage.removeItem('username');
+      });
+    }
+
+    // Disconnect
+    async function disconnect() {
+      if (stompClient && connected) {
+        // Call logout API
+        try {
+          await fetch('/api/auth/logout', {
+            method: 'POST',
+            headers: {
+              'Authorization': 'Bearer ' + authToken,
+              'Content-Type': 'application/json'
+            }
+          });
+        } catch (error) {
+          console.error('Logout error:', error);
+        }
+        
+        stompClient.disconnect(() => {
+          connected = false;
+          currentUser = '';
+          authToken = '';
+          selectedUser = '';
+          allUsers = [];
+          unreadMessages = {};
+          messageHistory = {};
+          
+          // Clear localStorage
+          localStorage.removeItem('authToken');
+          localStorage.removeItem('username');
+          
+          // Clear notifications
+          notificationContainer.innerHTML = '';
+          
+          statusIndicator.classList.add('offline');
+          authModal.classList.remove('hidden');
+          messages.innerHTML = '<div class="welcome-message"><h2>👋 Welcome!</h2><p>Select a user from the sidebar to start a conversation</p></div>';
+          messageInput.disabled = true;
+          sendBtn.disabled = true;
+          userList.innerHTML = '<div class="no-users">No users online</div>';
+          
+          // Reset forms
+          loginUsername.value = '';
+          loginPassword.value = '';
+          clearMessages();
+        });
+      }
+    }
+
+    // Fetch all users
+    async function fetchAllUsers() {
+      try {
+        const response = await fetch('/api/users/all', {
+          headers: {
+            'Authorization': 'Bearer ' + authToken
+          }
+        });
+        
+        if (response.ok) {
+          allUsers = await response.json();
+          // Remove current user from list
+          allUsers = allUsers.filter(u => u.username !== currentUser);
+          renderUserList();
+        }
+      } catch (error) {
+        console.error('Error fetching users:', error);
+      }
+    }
+
+    // Update online status
+    function updateOnlineStatus(onlineUsernames) {
+      const onlineSet = new Set(onlineUsernames);
+      allUsers.forEach(user => {
+        user.isOnline = onlineSet.has(user.username);
+      });
+      renderUserList();
+    }
+
+    // Render user list
+    function renderUserList() {
+      const searchTerm = searchInput.value.trim().toLowerCase();
+      const filteredUsers = allUsers.filter(user => 
+        user.username.toLowerCase().includes(searchTerm) ||
+        (user.fullName && user.fullName.toLowerCase().includes(searchTerm))
+      );
+      
+      if (filteredUsers.length === 0) {
+        userList.innerHTML = '<div class="no-users">No users found</div>';
+        return;
+      }
+      
+      // Sort: online users first
+      filteredUsers.sort((a, b) => {
+        if (a.isOnline && !b.isOnline) return -1;
+        if (!a.isOnline && b.isOnline) return 1;
+        return a.username.localeCompare(b.username);
+      });
+      
+      userList.innerHTML = filteredUsers.map(user => {
+        const initial = user.username.charAt(0).toUpperCase();
+        const isActive = user.username === selectedUser ? 'active' : '';
+        const statusClass = user.isOnline ? '' : 'offline';
+        const statusText = user.isOnline ? '● online' : '● offline';
+        const displayName = user.fullName || user.username;
+        const unreadCount = unreadMessages[user.username] || 0;
+        const hasNotification = unreadCount > 0 ? 'has-notification' : '';
+        const badge = unreadCount > 0 ? `<span class="notification-badge">${unreadCount}</span>` : '';
+        
+        return `
+          <div class="user-item ${isActive} ${hasNotification}" data-username="${user.username}">
+            <div class="user-name">
+              <div class="user-avatar">${initial}</div>
+              <div>
+                <div>${user.username}</div>
+                ${user.fullName ? `<div style="font-size: 11px; opacity: 0.7;">${user.fullName}</div>` : ''}
+              </div>
+            </div>
+            <div class="user-status ${statusClass}">${statusText}${badge}</div>
+          </div>
+        `;
+      }).join('');
+      
+      // Add click listeners
+      document.querySelectorAll('.user-item').forEach(item => {
+        item.addEventListener('click', () => {
+          selectUser(item.dataset.username);
+        });
+      });
+    }
+
+    // Filter users
+    function filterUsers() {
+      renderUserList();
+    }
+
+    // Select user
+    function selectUser(username) {
+      selectedUser = username;
+      const user = allUsers.find(u => u.username === username);
+      const status = user && user.isOnline ? 'online' : 'offline';
+      
+      // Clear unread messages for this user
+      if (unreadMessages[username]) {
+        delete unreadMessages[username];
+      }
+      
+      chatTitle.textContent = username;
+      chatSubtitle.textContent = status;
+      messageInput.disabled = false;
+      sendBtn.disabled = false;
+      
+      // Show/hide call button based on online status
+      if (user && user.isOnline) {
+        callBtn.style.display = 'inline-block';
+        callBtn.disabled = false;
+      } else {
+        callBtn.style.display = 'none';
+        callBtn.disabled = true;
+      }
+      
+      messageInput.focus();
+      
+      // Clear messages area
+      messages.innerHTML = '';
+      
+      // Load message history from local storage
+      if (messageHistory[username] && messageHistory[username].length > 0) {
+        messageHistory[username].forEach(msg => {
+          renderMessage(msg, msg.isSent);
+        });
+      } else {
+        messages.innerHTML = `
+          <div class="welcome-message">
+            <h2>Chat with ${username}</h2>
+            <p>Start your conversation below</p>
+          </div>
+        `;
+      }
+      
+      renderUserList();
+    }
+    
+    // Render a single message in the chat area
+    function renderMessage(message, isSent) {
+      // Remove welcome message if exists
+      const welcomeMsg = messages.querySelector('.welcome-message');
+      if (welcomeMsg) {
+        welcomeMsg.remove();
+      }
+      
+      const messageClass = isSent ? 'sent' : 'received';
+      const sender = isSent ? 'You' : message.from;
+      const time = message.time ? new Date(message.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) 
+                                : new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      
+      const messageEl = document.createElement('div');
+      messageEl.className = `message ${messageClass}`;
+      messageEl.innerHTML = `
+        <div class="message-bubble">
+          <div class="message-sender">${sender}</div>
+          <div class="message-text">${escapeHtml(message.text)}</div>
+          <div class="message-time">${time}</div>
+        </div>
+      `;
+      
+      messages.appendChild(messageEl);
+      messages.scrollTop = messages.scrollHeight;
+    }
+
+    // Send message
+    function sendMessage() {
+      const text = messageInput.value.trim();
+      if (!text || !selectedUser) return;
+      
+      const message = {
+        from: currentUser,
+        to: selectedUser,
+        text: text
+      };
+      
+      if (stompClient && connected) {
+        stompClient.send('/app/chat.send', {}, JSON.stringify(message));
+        displayMessage(message, true);
+        messageInput.value = '';
+        messageInput.focus();
+      }
+    }
+
+    // Display message
+    function displayMessage(message, isSent) {
+      const otherUser = isSent ? message.to : message.from;
+      
+      // Store message in history (check for duplicates based on text, time, and users)
+      if (!messageHistory[otherUser]) {
+        messageHistory[otherUser] = [];
+      }
+      
+      const messageTime = message.time ? new Date(message.time).getTime() : Date.now();
+      const isDuplicate = messageHistory[otherUser].some(m => 
+        m.text === message.text && 
+        Math.abs((m.timestamp || m.time) - messageTime) < 1000 &&
+        m.from === message.from
+      );
+      
+      if (!isDuplicate) {
+        messageHistory[otherUser].push({
+          ...message,
+          isSent: isSent,
+          timestamp: messageTime
+        });
+      }
+      
+      // If message is received and user is not selected, show notification
+      if (!isSent && message.from !== selectedUser) {
+        showNotification(message);
+        // Track unread message
+        unreadMessages[message.from] = (unreadMessages[message.from] || 0) + 1;
+        renderUserList();
+        return;
+      }
+      
+      // Only display if this user is currently selected
+      if (otherUser !== selectedUser) {
+        return;
+      }
+      
+      // Don't render if duplicate
+      if (isDuplicate) {
+        return;
+      }
+      
+      // Remove welcome message if exists
+      const welcomeMsg = messages.querySelector('.welcome-message');
+      if (welcomeMsg) {
+        welcomeMsg.remove();
+      }
+      
+      const messageClass = isSent ? 'sent' : 'received';
+      const sender = isSent ? 'You' : message.from;
+      const time = new Date(messageTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      
+      const messageEl = document.createElement('div');
+      messageEl.className = `message ${messageClass}`;
+      messageEl.innerHTML = `
+        <div class="message-bubble">
+          <div class="message-sender">${sender}</div>
+          <div class="message-text">${escapeHtml(message.text)}</div>
+          <div class="message-time">${time}</div>
+        </div>
+      `;
+      
+      messages.appendChild(messageEl);
+      messages.scrollTop = messages.scrollHeight;
+    }
+    
+    // Show notification
+    function showNotification(message) {
+      const notificationId = 'notif-' + Date.now();
+      const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const initial = message.from.charAt(0).toUpperCase();
+      
+      const notification = document.createElement('div');
+      notification.className = 'notification';
+      notification.id = notificationId;
+      notification.innerHTML = `
+        <div class="notification-avatar">${initial}</div>
+        <div class="notification-content">
+          <div class="notification-header">
+            <span class="notification-sender">${escapeHtml(message.from)}</span>
+            <span class="notification-time">${time}</span>
+          </div>
+          <div class="notification-message">${escapeHtml(message.text)}</div>
+        </div>
+        <div class="notification-close" onclick="closeNotification('${notificationId}')">×</div>
+      `;
+      
+      // Click notification to open chat
+      notification.addEventListener('click', (e) => {
+        if (!e.target.classList.contains('notification-close')) {
+          selectUser(message.from);
+          closeNotification(notificationId);
+        }
+      });
+      
+      notificationContainer.appendChild(notification);
+      
+      // Show browser notification if permission granted
+      if ('Notification' in window && Notification.permission === 'granted') {
+        const browserNotif = new Notification(`New message from ${message.from}`, {
+          body: message.text,
+          icon: '/favicon.ico',
+          badge: '/favicon.ico',
+          tag: message.from,
+          renotify: false
+        });
+        
+        browserNotif.onclick = () => {
+          window.focus();
+          selectUser(message.from);
+          browserNotif.close();
+        };
+        
+        setTimeout(() => browserNotif.close(), 5000);
+      }
+      
+      // Play sound if available
+      playNotificationSound();
+      
+      // Auto-remove after 5 seconds
+      setTimeout(() => {
+        closeNotification(notificationId);
+      }, 5000);
+    }
+    
+    // Close notification
+    function closeNotification(notificationId) {
+      const notification = document.getElementById(notificationId);
+      if (notification) {
+        notification.classList.add('fade-out');
+        setTimeout(() => {
+          notification.remove();
+        }, 300);
+      }
+    }
+    
+    // Play notification sound
+    function playNotificationSound() {
+      try {
+        // Create a simple beep sound
+        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        const oscillator = audioContext.createOscillator();
+        const gainNode = audioContext.createGain();
+        
+        oscillator.connect(gainNode);
+        gainNode.connect(audioContext.destination);
+        
+        oscillator.frequency.value = 800;
+        oscillator.type = 'sine';
+        
+        gainNode.gain.setValueAtTime(0.1, audioContext.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.1);
+        
+        oscillator.start(audioContext.currentTime);
+        oscillator.stop(audioContext.currentTime + 0.1);
+      } catch (e) {
+        // Silently fail if audio not available
+      }
+    }
+
+    // Escape HTML
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // ============ WebRTC Voice Call Implementation ============
+    
+    const callBtn = document.getElementById('callBtn');
+    const callModal = document.getElementById('callModal');
+    const callModalTitle = document.getElementById('callModalTitle');
+    const callModalMessage = document.getElementById('callModalMessage');
+    const callStatus = document.getElementById('callStatus');
+    const acceptCallBtn = document.getElementById('acceptCallBtn');
+    const rejectCallBtn = document.getElementById('rejectCallBtn');
+    const endCallBtn = document.getElementById('endCallBtn');
+    
+    let peerConnection = null;
+    let localStream = null;
+    let isCallActive = false;
+    let callPartner = null;
+    
+    const iceServers = {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' }
+      ]
+    };
+    
+    // Initialize call button
+    callBtn.addEventListener('click', initiateCall);
+    acceptCallBtn.addEventListener('click', acceptCall);
+    rejectCallBtn.addEventListener('click', rejectCall);
+    endCallBtn.addEventListener('click', endCall);
+    
+    async function initiateCall() {
+      if (!selectedUser) return;
+      
+      callPartner = selectedUser;
+      
+      try {
+        // Get microphone access
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        
+        // Show calling UI
+        showCallModal('Calling...', `Calling ${callPartner}`, 'Waiting for answer...');
+        endCallBtn.style.display = 'inline-block';
+        
+        // Send call request
+        sendCallSignal('call-request', null);
+      } catch (error) {
+        console.error('Error accessing microphone:', error);
+        alert('Could not access microphone. Please check permissions.');
+      }
+    }
+    
+    async function acceptCall() {
+      try {
+        // Get microphone access
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        
+        // Create peer connection
+        createPeerConnection();
+        
+        // Add local stream
+        localStream.getTracks().forEach(track => {
+          peerConnection.addTrack(track, localStream);
+        });
+        
+        // Send accept signal
+        sendCallSignal('call-accept', null);
+        
+        // Update UI
+        showCallModal('In Call', `Connected with ${callPartner}`, '');
+        acceptCallBtn.style.display = 'none';
+        rejectCallBtn.style.display = 'none';
+        endCallBtn.style.display = 'inline-block';
+        
+        isCallActive = true;
+      } catch (error) {
+        console.error('Error accepting call:', error);
+        alert('Could not access microphone. Please check permissions.');
+        rejectCall();
+      }
+    }
+    
+    function rejectCall() {
+      sendCallSignal('call-reject', null);
+      closeCall();
+    }
+    
+    function endCall() {
+      sendCallSignal('call-end', null);
+      closeCall();
+    }
+    
+    function closeCall() {
+      // Stop local stream
+      if (localStream) {
+        localStream.getTracks().forEach(track => track.stop());
+        localStream = null;
+      }
+      
+      // Close peer connection
+      if (peerConnection) {
+        peerConnection.close();
+        peerConnection = null;
+      }
+      
+      // Reset state
+      isCallActive = false;
+      callPartner = null;
+      
+      // Hide modal
+      callModal.classList.remove('active');
+      acceptCallBtn.style.display = 'none';
+      rejectCallBtn.style.display = 'none';
+      endCallBtn.style.display = 'none';
+    }
+    
+    function createPeerConnection() {
+      peerConnection = new RTCPeerConnection(iceServers);
+      
+      // Handle incoming audio stream
+      peerConnection.ontrack = (event) => {
+        const remoteAudio = new Audio();
+        remoteAudio.srcObject = event.streams[0];
+        remoteAudio.play();
+      };
+      
+      // Handle ICE candidates
+      peerConnection.onicecandidate = (event) => {
+        if (event.candidate) {
+          sendCallSignal('ice-candidate', event.candidate);
+        }
+      };
+      
+      // Handle connection state changes
+      peerConnection.onconnectionstatechange = () => {
+        console.log('Connection state:', peerConnection.connectionState);
+        if (peerConnection.connectionState === 'connected') {
+          callStatus.textContent = 'Connected';
+        } else if (peerConnection.connectionState === 'failed' || 
+                   peerConnection.connectionState === 'disconnected') {
+          closeCall();
+        }
+      };
+    }
+    
+    function sendCallSignal(type, data) {
+      const signal = {
+        type: type,
+        from: currentUser,
+        to: callPartner,
+        data: data
+      };
+      
+      stompClient.send('/app/call.signal', {}, JSON.stringify(signal));
+    }
+    
+    function showCallModal(title, message, status) {
+      callModalTitle.textContent = title;
+      callModalMessage.textContent = message;
+      callStatus.textContent = status;
+      callModal.classList.add('active');
+    }
+    
+    async function handleCallSignal(signal) {
+      console.log('Received call signal:', signal.type);
+      
+      switch (signal.type) {
+        case 'call-request':
+          // Incoming call
+          callPartner = signal.from;
+          showCallModal('Incoming Call', `${signal.from} is calling you`, '');
+          acceptCallBtn.style.display = 'inline-block';
+          rejectCallBtn.style.display = 'inline-block';
+          playNotificationSound();
+          break;
+          
+        case 'call-accept':
+          // Call was accepted
+          createPeerConnection();
+          localStream.getTracks().forEach(track => {
+            peerConnection.addTrack(track, localStream);
+          });
+          
+          // Create and send offer
+          const offer = await peerConnection.createOffer();
+          await peerConnection.setLocalDescription(offer);
+          sendCallSignal('offer', offer);
+          
+          showCallModal('In Call', `Connected with ${callPartner}`, 'Connected');
+          isCallActive = true;
+          break;
+          
+        case 'call-reject':
+          alert(`${signal.from} rejected the call`);
+          closeCall();
+          break;
+          
+        case 'call-end':
+          alert(`${signal.from} ended the call`);
+          closeCall();
+          break;
+          
+        case 'offer':
+          if (!peerConnection) createPeerConnection();
+          await peerConnection.setRemoteDescription(new RTCSessionDescription(signal.data));
+          const answer = await peerConnection.createAnswer();
+          await peerConnection.setLocalDescription(answer);
+          sendCallSignal('answer', answer);
+          break;
+          
+        case 'answer':
+          await peerConnection.setRemoteDescription(new RTCSessionDescription(signal.data));
+          break;
+          
+        case 'ice-candidate':
+          if (peerConnection && signal.data) {
+            await peerConnection.addIceCandidate(new RTCIceCandidate(signal.data));
+          }
+          break;
+      }
+    }
+
+    // Initialize app
+    init();
+  </script>
+</body>
+</html>
